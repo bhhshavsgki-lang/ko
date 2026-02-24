@@ -1,0 +1,110 @@
+name: Start Proxy Server (GitHub Actions)
+
+on:
+  workflow_dispatch:
+    inputs:
+      username:
+        description: 'Proxy Username (optional)'
+        required: false
+        default: ''
+      password:
+        description: 'Proxy Password (optional)'
+        required: false
+        default: ''
+
+jobs:
+  run-proxy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 360 # Run for up to 6 hours (GitHub free tier limit)
+
+    steps:
+    - name: Checkout Repository
+      uses: actions/checkout@v4
+
+    - name: Set up Python
+      uses: actions/setup-python@v5
+      with:
+        python-version: '3.12'
+
+    - name: Install dependencies
+      run: |
+        sudo apt-get update && sudo apt-get install -y wget
+
+    - name: Install Cloudflared
+      run: |
+        wget -q https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64.deb
+        sudo dpkg -i cloudflared-linux-amd64.deb
+
+    - name: Start Proxy Server
+      env:
+        PROXY_USER: ${{ inputs.username }}
+        PROXY_PASS: ${{ inputs.password }}
+      run: |
+        echo "Starting proxy server..."
+
+        # Start proxy in background
+        if [ -n "$PROXY_USER" ] && [ -n "$PROXY_PASS" ]; then
+          python3 gh-proxy-tool/proxy.py --port 8080 --username "$PROXY_USER" --password "$PROXY_PASS" > proxy.log 2>&1 &
+        else
+          python3 gh-proxy-tool/proxy.py --port 8080 > proxy.log 2>&1 &
+        fi
+
+        PROXY_PID=$!
+        echo "Proxy server started on port 8080 (pid $PROXY_PID)"
+        sleep 2
+
+        # Check if proxy is running
+        if ! ps -p $PROXY_PID > /dev/null; then
+           echo "Proxy server failed to start!"
+           cat proxy.log
+           exit 1
+        fi
+
+    - name: Create Public Tunnel
+      run: |
+        echo "Starting Cloudflare Tunnel..."
+
+        # Start tunnel in background
+        cloudflared tunnel --url http://localhost:8080 > tunnel.log 2>&1 &
+        TUNNEL_PID=$!
+
+        echo "Waiting for tunnel URL..."
+        MAX_RETRIES=30
+        COUNT=0
+        URL=""
+
+        while [ $COUNT -lt $MAX_RETRIES ]; do
+            sleep 2
+            # Extract URL from log
+            URL=$(grep -o 'https://.*\.trycloudflare.com' tunnel.log | head -n 1)
+            if [ -n "$URL" ]; then
+                break
+            fi
+            COUNT=$((COUNT+1))
+        done
+
+        if [ -z "$URL" ]; then
+            echo "Could not establish tunnel within timeout."
+            cat tunnel.log
+            exit 1
+        fi
+
+        echo ""
+        echo "################################################################"
+        echo "#                                                              #"
+        echo "#   PROXY IS RUNNING!                                          #"
+        echo "#                                                              #"
+        echo "#   Connect using:                                             #"
+        echo "#   $URL                                                       #"
+        echo "#                                                              #"
+        if [ -n "${{ inputs.username }}" ]; then
+        echo "#   Username: ${{ inputs.username }}                           #"
+        echo "#   Password: (hidden)                                         #"
+        fi
+        echo "#                                                              #"
+        echo "################################################################"
+        echo ""
+
+        # Keep the job running
+        echo "Press Cancel Workflow to stop."
+        while true; do sleep 60; done
