@@ -1,15 +1,19 @@
-name: Start Proxy Server (GitHub Actions)
+name: Start Proxy Server (Ngrok)
 
 on:
   workflow_dispatch:
     inputs:
       username:
-        description: 'Proxy Username (optional)'
+        description: 'Proxy Username (Optional)'
         required: false
         default: ''
       password:
-        description: 'Proxy Password (optional)'
+        description: 'Proxy Password (Optional)'
         required: false
+        default: ''
+      ngrok_token:
+        description: 'Ngrok Authtoken (Required)'
+        required: true
         default: ''
 
 jobs:
@@ -28,12 +32,7 @@ jobs:
 
     - name: Install dependencies
       run: |
-        sudo apt-get update && sudo apt-get install -y wget
-
-    - name: Install Cloudflared
-      run: |
-        wget -q https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64.deb
-        sudo dpkg -i cloudflared-linux-amd64.deb
+        curl -s https://ngrok-agent.s3.amazonaws.com/ngrok.asc | sudo tee /etc/apt/trusted.gpg.d/ngrok.asc >/dev/null && echo "deb https://ngrok-agent.s3.amazonaws.com buster main" | sudo tee /etc/apt/sources.list.d/ngrok.list && sudo apt-get update && sudo apt-get install ngrok
 
     - name: Start Proxy Server
       env:
@@ -60,12 +59,18 @@ jobs:
            exit 1
         fi
 
-    - name: Create Public Tunnel
+    - name: Create Ngrok Tunnel
+      env:
+        NGROK_AUTHTOKEN: ${{ inputs.ngrok_token }}
       run: |
-        echo "Starting Cloudflare Tunnel..."
+        echo "Configuring Ngrok..."
+        ngrok config add-authtoken $NGROK_AUTHTOKEN
 
+        echo "Starting Ngrok Tunnel..."
         # Start tunnel in background
-        cloudflared tunnel --url http://localhost:8080 > tunnel.log 2>&1 &
+        # Note: 'ngrok http' creates a tunnel for HTTP traffic.
+        # This exposes our proxy server to the internet.
+        nohup ngrok http 8080 --log=stdout > tunnel.log 2>&1 &
         TUNNEL_PID=$!
 
         echo "Waiting for tunnel URL..."
@@ -75,8 +80,9 @@ jobs:
 
         while [ $COUNT -lt $MAX_RETRIES ]; do
             sleep 2
-            # Extract URL from log
-            URL=$(grep -o 'https://.*\.trycloudflare.com' tunnel.log | head -n 1)
+            # Extract URL from log using jq or grep
+            # Ngrok logs format: url=https://...
+            URL=$(grep -o 'url=https://[^ ]*' tunnel.log | cut -d= -f2 | head -n 1)
             if [ -n "$URL" ]; then
                 break
             fi

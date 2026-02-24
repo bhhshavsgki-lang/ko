@@ -5,11 +5,12 @@ This tool allows you to easily create a free HTTP/HTTPS proxy using GitHub Codes
 ## How it works
 
 - **Codespaces**: Runs a lightweight proxy server on a Codespace and forwards the port securely.
-- **GitHub Actions**: Runs the proxy server on a runner and exposes it via a Cloudflare Tunnel.
+- **GitHub Actions**: Runs the proxy server on a runner and exposes it via an **Ngrok Tunnel**.
 
 ## Prerequisites
 
 - A GitHub account.
+- An [Ngrok Account](https://ngrok.com) (free) and Authtoken.
 
 ## Usage
 
@@ -36,21 +37,22 @@ This tool allows you to easily create a free HTTP/HTTPS proxy using GitHub Codes
    - Navigate to the "Actions" tab in your forked repository.
 
 2. **Run Workflow**:
-   - Select "Start Proxy Server (GitHub Actions)" from the left sidebar.
+   - Select "Start Proxy Server (Ngrok)" from the left sidebar.
    - Click "Run workflow".
-   - Optionally enter a Username and Password (highly recommended!).
+   - **Required**: Enter your **Ngrok Authtoken**.
+   - **Recommended**: Enter a Username and Password for the proxy.
 
 3. **Get Proxy URL**:
    - Click on the running job.
-   - Expand the "Create Public Tunnel" step.
-   - Look for the URL (e.g., `https://random-name.trycloudflare.com`).
+   - Expand the "Create Ngrok Tunnel" step.
+   - Look for the URL (e.g., `https://random-name.ngrok-free.app`).
 
 4. **Connect**:
    - Use the URL as your proxy server.
 
    **Example with curl**:
    ```bash
-   export https_proxy=http://user:pass@random-name.trycloudflare.com
+   export https_proxy=http://user:pass@random-name.ngrok-free.app
    curl -v https://example.com
    ```
 
@@ -59,4 +61,4 @@ This tool allows you to easily create a free HTTP/HTTPS proxy using GitHub Codes
 - HTTP and HTTPS (CONNECT) support.
 - Basic Authentication support.
 - Lightweight (no external dependencies for Python script).
-- Cloudflare Tunnel integration for GitHub Actions.
+- Ngrok integration for GitHub Actions (more reliable than free Cloudflare tunnels).
